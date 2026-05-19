@@ -1,0 +1,4 @@
+interface:
+  display_name: "C++ Coding Standards"
+  short_description: "C++工程规范、可读性、注释、性能优化与构建工具链"
+  default_prompt: "Use $cpp-coding-standards when writing, reviewing, optimizing, or configuring C++ code in this workspace."

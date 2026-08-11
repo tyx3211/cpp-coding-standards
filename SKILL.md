@@ -20,9 +20,10 @@ Then load the task-specific reference files below.
 
 ## Task Map
 
-- Build system, dependencies, compilers, binary distribution, `vcpkg`, CMake presets, hooks, or system `g++ 11.4.0` compatibility: load [references/build-toolchain-hooks.md](references/build-toolchain-hooks.md).
+- Build system, dependencies, compilers, binary distribution, `vcpkg`, CMake presets, hooks, or system `g++ 11.4.0` compatibility: load [references/build-toolchain-hooks.md](references/build-toolchain-hooks.md). For non-trivial CMake/vcpkg design, migration, flag, triplet, toolchain, or dependency work, also use the separately installed `$cmake-vcpkg-engineering` skill.
 - New or modified C++ source/header code: load [references/naming-and-types.md](references/naming-and-types.md), plus [references/commenting.md](references/commenting.md).
-- Template polymorphism, `concept`, `std::variant`, `std::visit`, or pressure to introduce `virtual`: load [references/static-polymorphism.md](references/static-polymorphism.md).
+- Wrapper, adapter, helper, facade, boundary-object, or struct layering audits: load [references/readability-and-structure.md](references/readability-and-structure.md), especially its wrapper/adapter abstraction section, plus [references/performance.md](references/performance.md) when the layer is on a hot path.
+- Template polymorphism, `concept`, `std::variant`, `std::visit`, or pressure to introduce `virtual`: load [references/static-polymorphism.md](references/static-polymorphism.md). When the task designs or audits a product/generic boundary, associated type tree, or broad concept surface, also load [references/concept-boundary-design.md](references/concept-boundary-design.md).
 - Inheritance, external-interface adapter layers, custom exception types, throw-heavy modules, or exception-driven orchestration/restart flow: load [references/inheritance-and-exceptions.md](references/inheritance-and-exceptions.md), plus [references/commenting.md](references/commenting.md).
 - Performance-sensitive code, benchmarks, hot paths, repeated computation, repeated allocation, or ABI-sensitive builds: load [references/performance.md](references/performance.md), plus build/toolchain rules.
 - Low-latency/high-throughput system design, p95/p99 analysis, queueing, batching, caching, async, zero-copy, I/O model, capacity, or performance reports: load [references/latency-throughput-design.md](references/latency-throughput-design.md).

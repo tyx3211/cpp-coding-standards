@@ -23,7 +23,7 @@ Use this reference for hdfs-learning workspace work, especially C++ tasks that r
 - OS: Ubuntu 22.04.1 LTS.
 - User: `tyx`.
 - Treat the machine as no-sudo. The password is unknown, and only a small allowlist may have passwordless sudo.
-- Shared machine limits are high but not unlimited: memory cgroup is about 500 GiB and CPU cgroup is about 5000%.
+- Shared machine limits are high but not unlimited: memory cgroup is about 500 GiB and CPU usage should normally stay below 7000%.
 - Use `/tmp/tyx` for local temporary files owned by this user.
 - Use `/dev/shm/tyx` for memory-disk files owned by this user.
 - For HDFS user files, use `/ext1/user/zli/tyx` and specify user identity `zli` where relevant.
@@ -31,7 +31,7 @@ Use this reference for hdfs-learning workspace work, especially C++ tasks that r
 ## Tool Installation
 
 - Prefer the user-level conda tools environment for prebuilt binary utilities:
-  `conda install -p "$HOME/.local/conda/envs/tools" -c conda-forge -y <package_name>`.
+  `conda install -p "$HOME/miniforge3/envs/tools" -c conda-forge -y <package_name>`.
 - The tools environment bin path is already exposed by `.bashrc`; do not require activation for those generic tools.
 - When using conda or pip with an explicitly configured mirror, first unset proxy environment variables to avoid proxy/mirror interaction failures.
 - When running `glab` operations such as releases, first unset proxy environment variables because the current VS Code server shell injects proxy variables automatically.

@@ -41,6 +41,35 @@
 
 优先考虑预计算、buffer 复用、稳定状态对象、线程本地或 worker 本地 scratch buffer、稀疏索引、`span`/视图、显式流水线阶段；前提是这些结构同时提升性能与可审查性。
 
+## 智能指针与共享锁
+
+智能指针首先表达所有权，不应作为“省心指针”默认使用。新增或修改拥有型对象时，默认先考虑 `std::unique_ptr` 或直接值语义；只有在接口明确要求、对象生命周期确实跨多个独立所有者，或所有权边界无法自然收束到单一 owner（拥有者）时，才使用 `std::shared_ptr`。
+
+使用 `std::shared_ptr` 前必须先回答：
+
+- 是否真的存在多个平等 owner，而不是一个 owner 加多个借用者；
+- 能否改成 owner 持有对象，其他位置使用 raw pointer / reference / `std::span` 等非拥有视图；
+- 是否会进入热路径、per-message（逐消息）常驻结构或高频容器元素；
+- 引用计数原子增减是否可能成为隐性同步成本；
+- 是否只是为了让复制 plan / task / handle 更方便。
+
+如果 `std::shared_ptr` 只是为了跨阶段发布只读对象、适配外部库接口，或保护低频元数据生命周期，可以接受，但要让作用域和原因清晰。不要把 `std::shared_ptr` 放进逐消息 locator（定位记录）、chunk event（块事件）、热路径 task（任务）或高频循环里的临时对象，除非已经测量并说明成本可接受。
+
+`std::shared_mutex` / `std::shared_lock` 也按同一原则审查。它们适合“热路径已由 worker-local cache（线程本地缓存）吸收，但 cold miss（冷启动未命中）会并发访问 sharedGlobal（共享全局目录）”这类模型；不应在逐消息热路径、高频归槽、压缩/编码循环或 worker 间密集协调路径中制造共享锁竞争。
+
+在读多写少场景中，不要只按“读多写少”四个字选择 `std::shared_mutex`。优先顺序应是：
+
+1. 能冻结成 immutable snapshot（不可变快照）时，优先让 worker 直接无锁读取稳定视图；
+2. 不能完全冻结、但多数访问可以命中 worker-local cache 时，让 local hit 完全无锁；
+3. miss fallback（未命中回退路径）如果极少且临界区极短，普通 `std::mutex` 可能更简单也更快；
+4. miss fallback 如果在启动早期会并发爆发，或者 miss 需要读取较重的 sharedGlobal 目录，可以使用 `std::shared_mutex`，让多个 miss reader 并行补齐本地副本；
+5. 只有真正发布新 key、注册新 slot、修改 sharedGlobal 的路径才拿 `std::unique_lock<std::shared_mutex>`。
+
+因此，`std::shared_mutex` 不是禁用项，而是要证明它只存在于“本地懒副本 + 共享目录 miss fallback”边界上。尤其要避免两类误用：
+
+- local hit 仍然拿共享锁，这会破坏线程本地副本的主要性能价值；
+- barrier 冻结后的纯只读阶段仍然拿共享锁，这通常是旧实时流式心智残留，应改成冻结快照、raw pointer / reference / `std::span` 等非拥有视图。
+
 ## 性能构建配置
 
 benchmark（基准测试）、profiling（性能剖析）、PGO、LTO、SIMD、ABI 敏感构建或发布性能工作，还要加载 [build-toolchain-hooks.md](build-toolchain-hooks.md)。

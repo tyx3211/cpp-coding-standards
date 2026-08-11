@@ -5,6 +5,7 @@
 - Default build/dependency strategy
 - vcpkg and FetchContent division
 - Compile-flag-synchronized builds
+- Preset, triplet, and chainload boundaries
 - Git hooks and local quality gates
 - Compiler selection switches
 - Binary distribution preference
@@ -69,6 +70,23 @@ Short summary:
 - strict main/dependency flag synchronization: start with `vcpkg + custom triplet + independent preset`;
 - key dependencies that still cannot satisfy the build semantics: use source dependency paths as an exception.
 
+## Preset, Triplet, And Chainload Boundaries
+
+For non-trivial CMake/vcpkg design, migration, flag, triplet, toolchain, dependency ABI, or generated-command work, use the
+separately installed `$cmake-vcpkg-engineering` skill as the detailed authority.
+
+The minimum boundary remains:
+
+- presets are shared user entry points;
+- custom triplets define dependency architecture, linkage, ABI-sensitive flags, and dependency build policy;
+- chainload toolchains are optional and should express real compiler, sysroot, target, standard-library, or binutils requirements;
+- target-local requirements stay on CMake targets;
+- generated caches, compile commands, link commands, dependency sub-builds, and binary/test evidence decide whether propagation is
+  correct.
+
+Do not assume these layers affect disjoint command lines. Do not add a chainload toolchain, move triplets, or duplicate flags merely
+for visual completeness. The dedicated skill records the verified vcpkg/CMake propagation pitfalls and validation workflow.
+
 ## Git Hook And pre-commit Policy
 
 For long-lived, collaborative, or stable-quality projects, provide `.pre-commit-config.yaml` and treat local hooks as the first quality gate.
@@ -118,14 +136,14 @@ System compiler:
 
 Conda compiler paths:
 
-- `CC=/home/tyx/miniconda3/envs/cpp_dev/bin/gcc`
-- `CXX=/home/tyx/miniconda3/envs/cpp_dev/bin/g++`
-- `c++=/home/tyx/miniconda3/envs/cpp_dev/bin/c++`
+- `CC=/home/tyx/miniforge3/envs/cpp_dev/bin/gcc`
+- `CXX=/home/tyx/miniforge3/envs/cpp_dev/bin/g++`
+- `c++=/home/tyx/miniforge3/envs/cpp_dev/bin/c++`
 
 When using conda compiler for manual compile, CMake configure/build, or tests that depend on the conda toolchain, activate the environment first:
 
 ```bash
-source /home/tyx/miniconda3/etc/profile.d/conda.sh && conda activate cpp_dev && <build-or-test-command>
+source /home/tyx/miniforge3/etc/profile.d/conda.sh && conda activate cpp_dev && <build-or-test-command>
 ```
 
 Do not default to directly calling compiler absolute paths without activation. Conda activation injects `CC/CXX`, flags, include/library search paths, and runtime-related variables. Direct compiler calls may work for tiny probes but can break complex projects through missing headers, link libraries, ABI mismatches, or runtime path differences.
@@ -133,8 +151,8 @@ Do not default to directly calling compiler absolute paths without activation. C
 If explicit CMake compiler paths are needed, pass them after activating `cpp_dev`:
 
 ```bash
--DCMAKE_C_COMPILER=/home/tyx/miniconda3/envs/cpp_dev/bin/gcc
--DCMAKE_CXX_COMPILER=/home/tyx/miniconda3/envs/cpp_dev/bin/g++
+-DCMAKE_C_COMPILER=/home/tyx/miniforge3/envs/cpp_dev/bin/gcc
+-DCMAKE_CXX_COMPILER=/home/tyx/miniforge3/envs/cpp_dev/bin/g++
 ```
 
 Only call those absolute compiler paths directly for minimal probes, activation debugging, or explicit direct-call behavior checks.

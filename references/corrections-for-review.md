@@ -172,3 +172,14 @@ Added handling:
 - Recommends `std::expected` on C++23 and `tl::expected` as the practical fallback when a standard-shaped `expected` is wanted on older toolchains.
 - Explicitly allows continued exception-based style in projects that already use many exceptions, but requires strong comments and, for substantial exception-driven orchestration, an exception document.
 - Treats large restart-style control-flow exceptions such as reload/restart plans as acceptable only when their throw/catch boundary and payload semantics are documented.
+
+### 10. Post-Audit User-Directed Extension: Smart Pointers And Shared Locks
+
+This point is an explicit follow-up policy requested during high-performance C++ review.
+
+Added handling:
+
+- `performance.md` now states that owning pointers should default to `std::unique_ptr` or value semantics.
+- `std::shared_ptr` is allowed only when an external interface requires it, the object genuinely has multiple independent owners, or ownership cannot naturally be reduced to one owner plus borrowed references/views.
+- The rule explicitly warns against putting `std::shared_ptr` into per-message resident data, hot-path task/event objects, or high-frequency temporary objects unless measured and justified.
+- `std::shared_mutex` / `std::shared_lock` now require the same review mindset: acceptable for low-frequency read-mostly metadata, registration, and directory state; not acceptable as hidden synchronization in per-message hot paths.

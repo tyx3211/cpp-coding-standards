@@ -98,6 +98,148 @@ lambda 只允许用于非常局部、非常简单的动作，例如简短 compar
 - 为了保持清晰，允许少量重复代码。
 - 不要把两段直白清楚的逻辑硬合并成一个参数化、间接化、泛型化的复杂框架。
 
+## Wrapper / Adapter 抽象规则
+
+Wrapper（包装层）、adapter（适配层）、facade（门面层）、helper（辅助函数）和中间 struct（结构体）不是按数量判断好坏，而是按职责判断。每一层必须至少承担下面一种责任：
+
+- 所有权责任：创建、持有、释放或转移资源。
+- 生命周期责任：保证 view / span / pointer / reference 不越过被借用对象生命周期。
+- 语义责任：做真实解析、校验、状态推进、错误边界、业务投影或不变量保护。
+- 性能责任：缓存结果、减少重复计算、减少虚调用、复用 scratch buffer（临时缓冲区）、改善数据局部性。
+- I/O 或并发边界责任：隔离文件、网络、队列、锁、线程、批处理或 backpressure（反压）。
+- 架构边界责任：阻止产品私有实现泄漏进通用层，或阻止外部动态接口污染静态高性能核心。
+
+如果一层只能解释为“转发一下”“换个名字”“枚举值互转”“为了统一风格包一下”“以后可能用到”，通常就是坏抽象。除非它位于明确的外部协议边界、ABI 边界、序列化边界或静态/动态分发边界，否则应当删除、内联，或合并到真正承载语义的邻近层。
+
+### 反向例子：只转发、只改名、只枚举转换
+
+下面这种包装没有建立新语义，也没有承担生命周期或性能责任。它只是把已有枚举换名，再把已有 view 原样复制一遍，调用方还要在两个几乎相同的类型之间来回转换：
+
+```cpp
+enum class ProductFrameKind {
+    kMalformed,
+    kHeartbeat,
+    kBusiness,
+};
+
+ProductFrameKind ConvertFrameKind(GenericFrameKind kind) {
+    switch (kind) {
+        case GenericFrameKind::kMalformed:
+            return ProductFrameKind::kMalformed;
+        case GenericFrameKind::kHeartbeat:
+            return ProductFrameKind::kHeartbeat;
+        case GenericFrameKind::kBusiness:
+            return ProductFrameKind::kBusiness;
+    }
+}
+
+struct ProductFrameView {
+    GenericSessionId session_id;
+    u64 first_sequence = 0;
+    ProductFrameKind kind = ProductFrameKind::kMalformed;
+    std::span<const byte> payload;
+    usize cursor = 0;
+};
+
+ProductFrameView ParseProductFrame(std::span<const byte> payload) {
+    GenericFrameView frame = ParseGenericFrame(payload);
+    return ProductFrameView{
+        .session_id = frame.session_id,
+        .first_sequence = frame.first_sequence,
+        .kind = ConvertFrameKind(frame.kind),
+        .payload = frame.payload,
+        .cursor = frame.cursor,
+    };
+}
+```
+
+更好的做法是直接复用 `GenericFrameView`，只在真正进入产品消息解析时建立产品自己的 message slice（消息切片）：
+
+```cpp
+struct ProductMessageSlice {
+    u64 sequence = 0;
+    char message_type = '\0';
+    std::span<const byte> raw_message_bytes;
+};
+
+bool NextProductMessage(GenericFrameView* frame, ProductMessageSlice* out) {
+    GenericMessageSlice generic_message;
+
+    if (!NextGenericMessage(frame, &generic_message)) {
+        return false;
+    }
+
+    if (generic_message.payload.size() < kProductHeaderSize) {
+        frame->kind = GenericFrameKind::kMalformed;
+        return false;
+    }
+
+    *out = ProductMessageSlice{
+        .sequence = generic_message.sequence,
+        .message_type = static_cast<char>(generic_message.payload[0]),
+        .raw_message_bytes = generic_message.payload,
+    };
+    return true;
+}
+```
+
+### 正向例子：包装层承担生命周期或性能责任
+
+下面这种 wrapper 是合理的，因为它取得底层 iterator（迭代器）所有权，并缓存 `Valid()` / `key()` 结果，避免热路径重复虚调用，同时让调用方看到稳定接口：
+
+```cpp
+class IteratorWrapper {
+ public:
+    explicit IteratorWrapper(Iterator* iter) { Set(iter); }
+    ~IteratorWrapper() { delete iter_; }
+
+    void Set(Iterator* iter) {
+        delete iter_;
+        iter_ = iter;
+        Update();
+    }
+
+    bool Valid() const { return valid_; }
+    Slice key() const { return key_; }
+
+    void Next() {
+        iter_->Next();
+        Update();
+    }
+
+ private:
+    void Update() {
+        valid_ = iter_ != nullptr && iter_->Valid();
+        if (valid_) {
+            key_ = iter_->key();
+        }
+    }
+
+    Iterator* iter_ = nullptr;
+    bool valid_ = false;
+    Slice key_;
+};
+```
+
+这类包装可以用一句话解释：它持有底层对象生命周期，并缓存热路径状态，减少重复工作。它比“只转发、只改名、只枚举转换”的包装更接近高质量 C++ 项目里的常见做法。
+
+### Wrapper 审查清单
+
+审查每个函数、struct 或 class 时，先问：
+
+- 如果删除这一层，调用方是否只少了一次跳转，而语义没有损失？
+- 这一层是否只是把 A 类型逐字段复制成 B 类型，且 B 没有新增不变量？
+- 这一层是否只是把 enum A 的每个值一一映射到 enum B，且没有协议边界或错误语义变化？
+- 这一层是否只为了“统一接口形状”存在，但调用点数量很少、语义也不稳定？
+- 这一层是否让读者必须在多个文件之间跳转，才能看懂一个本来直白的流程？
+
+如果答案偏“是”，优先收缩这层。保留 wrapper 时，必须能写出一句明确理由，例如：
+
+- “这个对象持有 scratch buffer，返回 span 借用它。”
+- “这个对象把外部动态接口隔离在边界外，内部继续走静态模板核心。”
+- “这个 helper 在启动期预计算 writer 路由表，避免逐消息查找。”
+- “这个 adapter 是唯一允许产品私有实现跨到通用 concept 的边界。”
+
 ## 类型与语法规则
 
 - C++20 特性可以用，但不是必须用。每个特性都必须服务于可读性、正确性或明确的安全性，否则不要用。

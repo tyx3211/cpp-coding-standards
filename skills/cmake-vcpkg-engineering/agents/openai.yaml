@@ -1,0 +1,4 @@
+interface:
+  display_name: "CMake and vcpkg Engineering"
+  short_description: "Audit and maintain reproducible CMake and vcpkg builds"
+  default_prompt: "Use $cmake-vcpkg-engineering to audit and improve this CMake and vcpkg build configuration."

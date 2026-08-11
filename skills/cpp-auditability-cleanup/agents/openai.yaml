@@ -1,0 +1,4 @@
+interface:
+  display_name: "C++ Auditability Cleanup"
+  short_description: "AI-generated C++ auditability and cleanup gates"
+  default_prompt: "Use $cpp-auditability-cleanup to review this C++ diff for auditability debt and safe cleanup opportunities."
